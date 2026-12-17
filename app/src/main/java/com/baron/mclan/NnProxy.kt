@@ -29,6 +29,8 @@ class NnProxy(private val ctx: Context) {
     @Volatile private var servers: List<ServerEntry> = emptyList()
     @Volatile private var json = EMPTY
     private val resolved = ConcurrentHashMap<String, Target>()
+    /** Server (Host:Port), die schon einmal per HTTPS geantwortet haben: von da an kein Rueckfall auf HTTP mehr (Schutz vor Downgrade). */
+    private val httpsSeen = ConcurrentHashMap.newKeySet<String>()
     private val states = ConcurrentHashMap<String, State>()
     private val lock = Object()
 
@@ -70,7 +72,9 @@ class NnProxy(private val ctx: Context) {
             val list = servers.filter { it.enabled }
             resolved.keys.retainAll(list.map { it.id }.toSet())
             for (s in list) {
-                val t = choose(candidates(s.host)) { probe(it, s.port) }
+                val key = "${s.host.lowercase()}:${s.port}"
+                val t = choose(allowed(candidates(s.host), key in httpsSeen)) { probe(it, s.port) }
+                if (t?.https == true) httpsSeen.add(key)
                 if (t != null) resolved[s.id] = t else { resolved.remove(s.id); states[s.id] = State.UNREACHABLE }
             }
             val next = configJson(list, resolved)
@@ -136,6 +140,9 @@ class NnProxy(private val ctx: Context) {
         fun candidates(host: String): List<Target> =
             if (ipv4.matches(host)) listOf(Target(host.replace('.', '-') + ".sslip.io", true), Target(host, false))
             else listOf(Target(host, true), Target(host, false))
+
+        /** Hat der Server schon einmal HTTPS gesprochen, bleibt nur HTTPS erlaubt (kein stiller Rueckfall auf HTTP). */
+        fun allowed(list: List<Target>, httpsSeen: Boolean) = if (httpsSeen) list.filter { it.https } else list
 
         /** Der erste Weg, der antwortet. */
         fun choose(list: List<Target>, answers: (Target) -> Boolean): Target? = list.firstOrNull { answers(it) }

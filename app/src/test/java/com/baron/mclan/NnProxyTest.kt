@@ -17,6 +17,13 @@ class NnProxyTest {
         assertEquals(listOf(t("mc.example.com", true), t("mc.example.com", false)), NnProxy.candidates("mc.example.com"))
     }
 
+    @Test fun onceHttpsWasSeenThereIsNoFallbackToHttp() {
+        val c = NnProxy.candidates("mc.example.com")
+        assertEquals(c, NnProxy.allowed(c, false))
+        assertEquals(listOf(t("mc.example.com", true)), NnProxy.allowed(c, true))
+        assertNull(NnProxy.choose(NnProxy.allowed(c, true)) { !it.https })
+    }
+
     @Test fun theFirstAnsweringWayWinsAndNoAnswerGivesNull() {
         val c = NnProxy.candidates("mc.example.com")
         assertEquals(t("mc.example.com", true), NnProxy.choose(c) { true })
