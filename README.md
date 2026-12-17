@@ -1,8 +1,14 @@
 # Bedrock LAN Relay
 
-Android app that shows one or more Minecraft Bedrock servers as **LAN games** (Friends → LAN Games) on every console and
-device in the same Wi-Fi or hotspot. Consoles cannot type in a server address; this app fills the LAN list for them
-(similar in spirit to BedrockTogether / BedrockConnect). Open source, MIT license.
+Android app that shows one or more Minecraft Bedrock servers as **LAN games** to clients that discover LAN games via
+**RakNet** (UDP 19132). Open source, MIT license.
+
+> **Consoles on current Bedrock (26.60 and newer) do not use RakNet any more.** They discover LAN games only via NetherNet
+> (UDP 7551), and a LAN join carries no Microsoft identity, so a plain relay cannot work. This app therefore does **not**
+> help on current consoles. Tested on a PS5 with Bedrock 1.26.71: it works with
+> [NetherNetProxy](https://github.com/FlowLabsWorks/NetherNetProxy), which lets the console join a LAN entry and then
+> transfers it to the real server, where it signs in with its own identity (the server needs HTTPS in front of its
+> signaling, see that project). Use this app only for older clients that still look for RakNet LAN games.
 
 ## How it works
 
@@ -26,9 +32,6 @@ Requires the Android SDK (compileSdk 37), JDK 17+. UI: Jetpack Compose + Materia
 ## Limits
 
 - Phone and consoles must share one network; client isolation on the router/hotspot blocks discovery.
-- **Current console builds do not use this.** Tested on a PS5 with Bedrock 1.26.71: it looks for LAN games only via
-  NetherNet (UDP 7551) and sends nothing to 19132, so the RakNet answers of this app never reach it. A NetherNet
-  responder makes the world appear, but the join offer carries no Microsoft identity, which Geyser requires (without it
-  you would have to disable `validate-bedrock-login`, and with it Floodgate). Only clients that still discover LAN games
-  via RakNet are served; that is untested on real hardware.
+- **Current consoles (Bedrock 26.60+) are not served**, see the note at the top: they use NetherNet, not RakNet. Only
+  clients that still discover LAN games via RakNet are served; that is untested on real hardware.
 - A website cannot do this: browsers cannot send UDP or broadcast packets.
