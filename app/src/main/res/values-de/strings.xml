@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_name">Relay-Status</string>
+    <string name="action_start">Starten</string>
+    <string name="action_stop">Stoppen</string>
+    <string name="hero_running">Relay aktiv</string>
+    <string name="hero_stopped">Relay gestoppt</string>
+    <string name="hero_hint_running">Auf der Konsole: Freunde → LAN-Spiele öffnen.</string>
+    <string name="hero_hint_stopped">Starte das Relay, damit deine Server als LAN-Spiele in diesem Netz erscheinen.</string>
+    <string name="visible_count">%1$d von %2$d Servern sichtbar</string>
+    <string name="wifi_ip">Netz %s</string>
+    <string name="no_wifi">Kein WLAN oder Hotspot gefunden</string>
+    <string name="servers_title">Server</string>
+    <string name="empty_title">Noch keine Server</string>
+    <string name="empty_text">Füge einen Bedrock-Server hinzu. Er erscheint als LAN-Spiel auf jeder Konsole in diesem Netz.</string>
+    <string name="add_server">Server hinzufügen</string>
+    <string name="status_online">%1$d ms · %2$d/%3$d Spieler</string>
+    <string name="status_clients">%1$d verbunden</string>
+    <string name="status_offline">Nicht erreichbar</string>
+    <string name="status_disabled">Deaktiviert</string>
+    <string name="status_waiting">Prüfe…</string>
+    <string name="status_stopped">Relay gestoppt</string>
+    <string name="dialog_add_title">Server hinzufügen</string>
+    <string name="dialog_edit_title">Server bearbeiten</string>
+    <string name="field_name">Name in der Liste</string>
+    <string name="field_host">Adresse (IP oder Hostname)</string>
+    <string name="error_host">Adresse eingeben</string>
+    <string name="save">Speichern</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="delete">Löschen</string>
+    <string name="reliab_title">Dauerbetrieb</string>
+    <string name="reliab_intro">Das Relay läuft als Vordergrunddienst und funktioniert auch bei ausgeschaltetem Bildschirm.</string>
+    <string name="battery_ok">Akku-Optimierung ist aus</string>
+    <string name="battery_fix">Android kann das Relay im Hintergrund beenden. Schalte die Akku-Optimierung für diese App aus.</string>
+    <string name="notif_ok">Benachrichtigungen sind erlaubt</string>
+    <string name="notif_fix">Erlaube Benachrichtigungen, damit der Relay-Status sichtbar bleibt.</string>
+    <string name="action_fix">Beheben</string>
+    <string name="action_allow">Erlauben</string>
+    <string name="keep_screen_on">Bildschirm anlassen, solange die App offen ist</string>
+    <string name="autostart">Beim Gerätestart starten</string>
+    <string name="about">Open Source · MIT-Lizenz · Version %s</string>
+    <string name="notif_title">LAN-Relay läuft</string>
+    <string name="notif_text">%1$d Server sichtbar · %2$d verbunden</string>
+    <string name="notif_stop">Stoppen</string>
+</resources>
