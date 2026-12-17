@@ -36,4 +36,12 @@ class NnProxyTest {
         assertNull(NnProxy.parseLine("$base msg=\"announcing worlds on LAN\" version=v0.2.1"))
         assertNull(NnProxy.parseLine("$base msg=\"client protocol\" world=a protocol=2259"))
     }
+
+    @Test fun anIpWithHttpsBecomesTheSslipNameForTheCertificate() {
+        assertEquals("203-0-113-7.sslip.io", NnProxy.tlsHost("203.0.113.7", true))
+        assertEquals("203.0.113.7", NnProxy.tlsHost("203.0.113.7", false))
+        assertEquals("mc.example.com", NnProxy.tlsHost("mc.example.com", true))
+        val w = JSONObject(NnProxy.configJson(listOf(s("a", "203.0.113.7", https = true)))).getJSONArray("worlds")
+        assertEquals("203-0-113-7.sslip.io", w.getJSONObject(0).getString("host"))
+    }
 }

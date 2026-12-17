@@ -54,5 +54,5 @@
     <string name="console_unreachable">Consoles: server does not answer over HTTPS</string>
     <string name="console_unreachable_http">Consoles: no NetherNet answer (try the HTTPS switch)</string>
     <string name="field_https">Server uses HTTPS</string>
-    <string name="field_https_hint">Needed by current consoles. Console mode only.</string>
+    <string name="field_https_hint">Needed by current consoles. Console mode only. An IP address is turned into IP.sslip.io for the certificate.</string>
 </resources>

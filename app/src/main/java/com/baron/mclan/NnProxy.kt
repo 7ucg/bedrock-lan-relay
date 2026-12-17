@@ -95,12 +95,21 @@ class NnProxy(private val ctx: Context) {
         /** Nur auf Geraeten mit dem passenden Binary (arm64). */
         fun available(ctx: Context) = libFile(ctx).canExecute()
 
+        private val ipv4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+
+        /**
+         * Mit HTTPS braucht der Server ein Zertifikat fuer einen Namen. Eine reine IPv4-Adresse wird deshalb zu
+         * "a-b-c-d.sslip.io" (zeigt auf genau diese IP), so muss man nur die IP eintippen.
+         */
+        fun tlsHost(host: String, https: Boolean) =
+            if (https && ipv4.matches(host)) host.replace('.', '-') + ".sslip.io" else host
+
         /** Konfiguration fuer den Proxy: ein "world" pro aktivem Server, Name = Server-ID (fuer die Zuordnung der Logzeilen). */
         fun configJson(servers: List<ServerEntry>): String {
             val worlds = JSONArray()
-            servers.filter { it.enabled }.distinctBy { it.host.lowercase() to it.port }.forEach {
+            servers.filter { it.enabled }.distinctBy { tlsHost(it.host, it.https).lowercase() to it.port }.forEach {
                 worlds.put(
-                    JSONObject().put("name", it.id).put("host", it.host).put("port", it.port).put("https", it.https),
+                    JSONObject().put("name", it.id).put("host", tlsHost(it.host, it.https)).put("port", it.port).put("https", it.https),
                 )
             }
             return if (worlds.length() == 0) EMPTY else JSONObject().put("worlds", worlds).toString()
