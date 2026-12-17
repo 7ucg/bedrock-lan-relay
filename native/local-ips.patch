@@ -1,0 +1,27 @@
+diff --git a/cmd/nethernet-proxy/icelite.go b/cmd/nethernet-proxy/icelite.go
+index e1a6b7b..fdb3344 100644
+--- a/cmd/nethernet-proxy/icelite.go
++++ b/cmd/nethernet-proxy/icelite.go
+@@ -130,6 +130,22 @@ func (l *iceLite) handleSTUN(b []byte, from *net.UDPAddr) {
+ // The error is the reason the host's interfaces could not be listed (for example a sandbox that
+ // blocks netlink sockets); an empty list without an error means there is no usable address.
+ func localCandidates(port int, ufrag string) ([]string, error) {
++	// Android: apps may not list interfaces (netlink is denied), so the app passes its addresses in NNP_LOCAL_IPS.
++	if env := os.Getenv("NNP_LOCAL_IPS"); env != "" {
++		var out []string
++		for _, text := range strings.Split(env, ",") {
++			ip := net.ParseIP(strings.TrimSpace(text)).To4()
++			if ip == nil {
++				continue
++			}
++			i := len(out)
++			priority := (126 << 24) | ((65535 - i) << 8) | 255
++			out = append(out, fmt.Sprintf(
++				"a=candidate:%d 1 udp %d %s %d typ host generation 0 ufrag %s network-id %d network-cost 0",
++				i+1, priority, ip, port, ufrag, i))
++		}
++		return out, nil
++	}
+ 	ifaces, err := net.Interfaces()
+ 	if err != nil {
+ 		return nil, fmt.Errorf("list network interfaces: %w", err)

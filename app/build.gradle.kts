@@ -11,8 +11,8 @@ android {
         applicationId = "com.baron.mclan"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
@@ -28,6 +28,10 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    packaging {
+        // libnnproxy.so ist ein Programm, das der Dienst startet: es muss als Datei entpackt werden.
+        jniLibs.useLegacyPackaging = true
     }
     buildFeatures {
         compose = true
@@ -46,4 +50,5 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }

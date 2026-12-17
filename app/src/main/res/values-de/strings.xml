@@ -42,4 +42,14 @@
     <string name="notif_title">LAN-Relay läuft</string>
     <string name="notif_text">%1$d Server sichtbar · %2$d verbunden</string>
     <string name="notif_stop">Stoppen</string>
+    <string name="console_title">Konsolen-Modus (aktuelle Konsolen)</string>
+    <string name="console_text">Konsolen ab Bedrock 26.60 suchen LAN-Spiele nur noch per NetherNet. Dieser Modus zeigt ihnen deine Server an und übergibt die Konsole dann an den echten Server, wo sie sich mit dem eigenen Konto anmeldet. Der Server braucht NetherNet-Signaling; seit 26.70 verlangen Konsolen außerdem HTTPS (pro Server einschalten). Spielverkehr läuft nicht über dieses Handy.</string>
+    <string name="console_unavailable">Auf diesem Gerät nicht verfügbar (das mitgelieferte Hilfsprogramm gibt es nur für 64-Bit-ARM-Handys). Der klassische Modus gilt weiter für ältere Clients.</string>
+    <string name="console_listed">Konsolen: in der LAN-Liste sichtbar</string>
+    <string name="console_joining">Konsolen: eine Konsole verbindet sich</string>
+    <string name="console_waiting">Konsolen: startet …</string>
+    <string name="console_unreachable">Konsolen: Server antwortet nicht über HTTPS</string>
+    <string name="console_unreachable_http">Konsolen: keine NetherNet-Antwort (HTTPS-Schalter prüfen)</string>
+    <string name="field_https">Server nutzt HTTPS</string>
+    <string name="field_https_hint">Aktuelle Konsolen brauchen das. Nur im Konsolen-Modus.</string>
 </resources>

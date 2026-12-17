@@ -45,4 +45,14 @@
     <string name="notif_title">LAN relay running</string>
     <string name="notif_text">%1$d servers visible · %2$d connected</string>
     <string name="notif_stop">Stop</string>
+    <string name="console_title">Console mode (current consoles)</string>
+    <string name="console_text">Consoles on Bedrock 26.60+ only look for LAN games via NetherNet. This mode announces your servers to them, then hands the console over to the real server, where it signs in with its own account. The server must offer NetherNet signaling; since 26.70 consoles also need HTTPS (enable it per server). No game traffic passes through this phone.</string>
+    <string name="console_unavailable">Not available on this device (the bundled helper only exists for 64-bit ARM phones). The classic mode above still works for older clients.</string>
+    <string name="console_listed">Consoles: shown in the LAN list</string>
+    <string name="console_joining">Consoles: a console is connecting</string>
+    <string name="console_waiting">Consoles: starting…</string>
+    <string name="console_unreachable">Consoles: server does not answer over HTTPS</string>
+    <string name="console_unreachable_http">Consoles: no NetherNet answer (try the HTTPS switch)</string>
+    <string name="field_https">Server uses HTTPS</string>
+    <string name="field_https_hint">Needed by current consoles. Console mode only.</string>
 </resources>

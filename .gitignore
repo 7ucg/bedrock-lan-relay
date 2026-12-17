@@ -5,3 +5,5 @@ build/
 local.properties
 *.apk
 *.iml
+# Mit native/build.sh erzeugt (NetherNetProxy fuer Android)
+app/src/main/jniLibs/

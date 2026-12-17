@@ -40,6 +40,7 @@ class RelayService : Service() {
             alive = true
             acquireLocks()
             relay = LanRelay().also { it.start(cfg.servers()) }
+            if (cfg.console && NnProxy.available(this)) nn = NnProxy(this).also { it.start(cfg.servers()) }
             thread(isDaemon = true, name = "watchdog") { watch(cfg) }
         }
         return START_STICKY
@@ -53,6 +54,10 @@ class RelayService : Service() {
             if (r == null || !r.healthy()) {
                 r?.stop()
                 relay = LanRelay().also { it.start(cfg.servers()) }
+            }
+            if (cfg.console && NnProxy.available(this)) {
+                val n = nn
+                if (n == null || !n.healthy()) { n?.stop(); nn = NnProxy(this).also { it.start(cfg.servers()) } }
             }
             if (wake?.isHeld != true || wifi?.isHeld != true) acquireLocks()
             val st = relay?.status().orEmpty()
@@ -102,6 +107,7 @@ class RelayService : Service() {
     private fun teardown() {
         alive = false
         relay?.stop(); relay = null
+        nn?.stop(); nn = null
         releaseLocks()
     }
 
@@ -111,6 +117,7 @@ class RelayService : Service() {
     companion object {
         private const val STOP = "stop"
         @Volatile var relay: LanRelay? = null
+        @Volatile var nn: NnProxy? = null
 
         fun start(ctx: Context) {
             Config(ctx).active = true
@@ -122,6 +129,15 @@ class RelayService : Service() {
         }
 
         /** Serverliste wurde geaendert: laufende Verbindungen bleiben, nur Neues/Entferntes wird angepasst. */
-        fun apply(servers: List<ServerEntry>) = relay?.update(servers)
+        fun apply(servers: List<ServerEntry>) { relay?.update(servers); nn?.update(servers) }
+
+        /** Konsolen-Modus ein-/ausschalten, auch waehrend das Relay laeuft. */
+        fun setConsole(ctx: Context, on: Boolean) {
+            val cfg = Config(ctx)
+            cfg.console = on
+            if (relay == null) return
+            if (on && nn == null && NnProxy.available(ctx)) nn = NnProxy(ctx).also { it.start(cfg.servers()) }
+            if (!on) { nn?.stop(); nn = null }
+        }
     }
 }

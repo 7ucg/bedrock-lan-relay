@@ -1,14 +1,18 @@
 # Bedrock LAN Relay
 
-Android app that shows one or more Minecraft Bedrock servers as **LAN games** to clients that discover LAN games via
-**RakNet** (UDP 19132). Open source, MIT license.
+Android app that shows Minecraft Bedrock servers as **LAN games** (Friends → LAN Games) on consoles and other devices in
+the same Wi-Fi or hotspot. Open source, MIT license. It has two modes:
 
-> **Consoles on current Bedrock (26.60 and newer) do not use RakNet any more.** They discover LAN games only via NetherNet
-> (UDP 7551), and a LAN join carries no Microsoft identity, so a plain relay cannot work. This app therefore does **not**
-> help on current consoles. Tested on a PS5 with Bedrock 1.26.71: it works with
-> [NetherNetProxy](https://github.com/FlowLabsWorks/NetherNetProxy), which lets the console join a LAN entry and then
-> transfers it to the real server, where it signs in with its own identity (the server needs HTTPS in front of its
-> signaling, see that project). Use this app only for older clients that still look for RakNet LAN games.
+- **Console mode (current consoles, Bedrock 26.60+).** These consoles discover LAN games only via **NetherNet** (UDP 7551),
+  and a LAN join carries no Microsoft identity. The app therefore bundles
+  [NetherNetProxy](https://github.com/FlowLabsWorks/NetherNetProxy) (MIT, built from source, see `native/`): the console
+  joins the LAN entry, gets a *Transfer* packet and then connects to your real server itself, signing in with its own
+  account. No game traffic passes through the phone. Requirements: the server speaks NetherNet signaling (Geyser or Bedrock
+  Dedicated Server 26.50+), and since 26.70 consoles need **HTTPS** with a publicly trusted certificate in front of it
+  (enable "Server uses HTTPS" per server and use the host name of the certificate). Tested with a PS5 (1.26.71) and Geyser
+  behind Caddy.
+- **Classic mode (RakNet).** Answers RakNet pings on UDP 19132 and forwards the packets. Only useful for older clients that
+  still look for RakNet LAN games; untested on real hardware.
 
 ## How it works
 
@@ -22,6 +26,14 @@ Android app that shows one or more Minecraft Bedrock servers as **LAN games** to
 
 ## Build
 
+The console mode needs the helper binary first (needs `git` and Go 1.25+; arm64 only):
+
+```bash
+native/build.sh                      # builds NetherNetProxy for Android into app/src/main/jniLibs/
+```
+
+Without it the app still builds and runs; the console mode is then shown as unavailable.
+
 ```bash
 ./gradlew test assembleRelease      # APK: app/build/outputs/apk/release/app-release.apk (debug-signed)
 MC_LIVE=host ./gradlew testDebugUnitTest   # optional live ping through the relay (not used by default)
@@ -29,9 +41,16 @@ MC_LIVE=host ./gradlew testDebugUnitTest   # optional live ping through the rela
 
 Requires the Android SDK (compileSdk 37), JDK 17+. UI: Jetpack Compose + Material 3, English and German.
 
+## Third-party code
+
+`native/` builds NetherNetProxy (MIT, © FlowLabsWorks, commit `2dd77a2`) with two small additions: `dns_override.go`
+(DNS server from the app, since Android has no resolv.conf) and `local-ips.patch` (local addresses from the app, since
+Android forbids apps to list network interfaces). Its licence is in `native/LICENSE.NetherNetProxy`.
+
 ## Limits
 
 - Phone and consoles must share one network; client isolation on the router/hotspot blocks discovery.
-- **Current consoles (Bedrock 26.60+) are not served**, see the note at the top: they use NetherNet, not RakNet. Only
-  clients that still discover LAN games via RakNet are served; that is untested on real hardware.
+- Console mode needs a NetherNet server with HTTPS (see above) and a 64-bit ARM phone. Two proxies in one network (for
+  example this app and another NetherNetProxy) show the server twice in the LAN list.
+- Classic mode serves only clients that still use RakNet LAN discovery.
 - A website cannot do this: browsers cannot send UDP or broadcast packets.

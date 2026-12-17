@@ -105,6 +105,9 @@ private fun App(cfg: Config) {
     var notifOk by remember { mutableStateOf(true) }
     var autostart by remember { mutableStateOf(cfg.autostart) }
     var keepOn by remember { mutableStateOf(cfg.keepScreenOn) }
+    var console by remember { mutableStateOf(cfg.console) }
+    val nnAvailable = remember { NnProxy.available(ctx) }
+    var nnStates by remember { mutableStateOf(emptyMap<String, NnProxy.State>()) }
     var dialog by remember { mutableStateOf<ServerEntry?>(null) }
     var adding by remember { mutableStateOf(false) }
 
@@ -114,6 +117,7 @@ private fun App(cfg: Config) {
                 val r = RelayService.relay
                 running = r?.running == true
                 status = r?.status().orEmpty()
+                nnStates = RelayService.nn?.let { n -> servers.mapNotNull { e -> n.state(e.id)?.let { e.id to it } }.toMap() }.orEmpty()
                 ip = lanIp()
                 batteryOk = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
                 notifOk = ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -165,10 +169,13 @@ private fun App(cfg: Config) {
             if (servers.isEmpty()) item { Empty() }
             items(servers, key = { it.id }) { s ->
                 ServerCard(
-                    s, running, status.firstOrNull { it.id == s.id },
+                    s, running, status.firstOrNull { it.id == s.id }, if (console && nnAvailable) nnStates[s.id] else null, console && nnAvailable,
                     onClick = { dialog = s },
                     onToggle = { on -> servers[servers.indexOf(s)] = s.copy(enabled = on); persist() },
                 )
+            }
+            item {
+                ConsoleMode(nnAvailable, console) { console = it; RelayService.setConsole(ctx, it) }
             }
             item {
                 Reliability(
@@ -275,7 +282,8 @@ private fun Empty() {
 
 @Composable
 private fun ServerCard(
-    s: ServerEntry, running: Boolean, st: LanRelay.RouteStatus?, onClick: () -> Unit, onToggle: (Boolean) -> Unit,
+    s: ServerEntry, running: Boolean, st: LanRelay.RouteStatus?, nn: NnProxy.State?, consoleOn: Boolean,
+    onClick: () -> Unit, onToggle: (Boolean) -> Unit,
 ) {
     val text = when {
         !s.enabled -> stringResource(R.string.status_disabled)
@@ -304,8 +312,41 @@ private fun ServerCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(text, style = MaterialTheme.typography.bodySmall, color = dot)
+                if (s.enabled && running && consoleOn) {
+                    Text(
+                        stringResource(
+                            when (nn) {
+                                NnProxy.State.ANNOUNCED -> R.string.console_listed
+                                NnProxy.State.JOINED -> R.string.console_joining
+                                NnProxy.State.UNREACHABLE -> if (s.https) R.string.console_unreachable else R.string.console_unreachable_http
+                                null -> R.string.console_waiting
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (nn == NnProxy.State.UNREACHABLE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Switch(s.enabled, onToggle, modifier = Modifier.padding(horizontal = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun ConsoleMode(available: Boolean, on: Boolean, onChange: (Boolean) -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.console_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Switch(on && available, onChange, enabled = available)
+            }
+            Text(
+                stringResource(if (available) R.string.console_text else R.string.console_unavailable),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -360,6 +401,7 @@ private fun ServerDialog(initial: ServerEntry?, onDismiss: () -> Unit, onSave: (
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var host by remember { mutableStateOf(initial?.host ?: "") }
     var port by remember { mutableStateOf((initial?.port ?: 19132).toString()) }
+    var https by remember { mutableStateOf(initial?.https ?: false) }
     var tried by remember { mutableStateOf(false) }
     val portNum = port.toIntOrNull()
     val hostBad = tried && host.isBlank()
@@ -380,6 +422,16 @@ private fun ServerDialog(initial: ServerEntry?, onDismiss: () -> Unit, onSave: (
                     singleLine = true, isError = portBad, supportingText = { if (portBad) Text(stringResource(R.string.error_port)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.field_https), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.field_https_hint), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(https, { https = it })
+                }
                 if (initial != null) {
                     TextButton(onClick = { onDelete(initial) }) {
                         Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
@@ -393,7 +445,7 @@ private fun ServerDialog(initial: ServerEntry?, onDismiss: () -> Unit, onSave: (
                 if (host.isNotBlank() && portNum != null && portNum in 1..65535) {
                     onSave(
                         ServerEntry(
-                            initial?.id ?: UUID.randomUUID().toString(), name.ifBlank { host }, host, portNum, initial?.enabled ?: true,
+                            initial?.id ?: UUID.randomUUID().toString(), name.ifBlank { host }, host, portNum, initial?.enabled ?: true, https,
                         ),
                     )
                 }
