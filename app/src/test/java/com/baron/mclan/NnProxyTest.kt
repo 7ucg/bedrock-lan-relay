@@ -6,25 +6,44 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NnProxyTest {
-    private fun s(id: String, host: String, port: Int = 19132, enabled: Boolean = true, https: Boolean = false) =
-        ServerEntry(id, id, host, port, enabled, https)
+    private fun s(id: String, host: String, port: Int = 19132, enabled: Boolean = true) = ServerEntry(id, id, host, port, enabled)
+    private fun t(host: String, https: Boolean) = NnProxy.Target(host, https)
 
-    @Test fun configHasOneWorldPerActiveServerNamedByIdWithHttpsFlag() {
-        val w = JSONObject(NnProxy.configJson(listOf(s("a", "mc.example.com", https = true), s("b", "10.0.0.5", 19134), s("off", "x", enabled = false))))
-            .getJSONArray("worlds")
+    @Test fun aBareIpTriesTheSslipNameWithHttpsFirstThenPlainHttp() {
+        assertEquals(listOf(t("203-0-113-7.sslip.io", true), t("203.0.113.7", false)), NnProxy.candidates("203.0.113.7"))
+    }
+
+    @Test fun aHostNameTriesHttpsFirstThenHttp() {
+        assertEquals(listOf(t("mc.example.com", true), t("mc.example.com", false)), NnProxy.candidates("mc.example.com"))
+    }
+
+    @Test fun theFirstAnsweringWayWinsAndNoAnswerGivesNull() {
+        val c = NnProxy.candidates("mc.example.com")
+        assertEquals(t("mc.example.com", true), NnProxy.choose(c) { true })
+        assertEquals(t("mc.example.com", false), NnProxy.choose(c) { !it.https })
+        assertNull(NnProxy.choose(c) { false })
+    }
+
+    @Test fun configHasOneWorldPerAnsweringActiveServerWithTheResolvedWay() {
+        val list = listOf(s("a", "203.0.113.7"), s("b", "mc.example.com", 19134), s("off", "x", enabled = false), s("dead", "y"))
+        val resolved = mapOf("a" to t("203-0-113-7.sslip.io", true), "b" to t("mc.example.com", false), "off" to t("x", true))
+        val w = JSONObject(NnProxy.configJson(list, resolved)).getJSONArray("worlds")
         assertEquals(2, w.length())
         assertEquals("a", w.getJSONObject(0).getString("name"))
+        assertEquals("203-0-113-7.sslip.io", w.getJSONObject(0).getString("host"))
         assertEquals(true, w.getJSONObject(0).getBoolean("https"))
+        assertEquals(false, w.getJSONObject(1).getBoolean("https"))
         assertEquals(19134, w.getJSONObject(1).getInt("port"))
     }
 
-    @Test fun duplicateAddressesAreDroppedBecauseTheProxyRejectsThem() {
-        val w = JSONObject(NnProxy.configJson(listOf(s("a", "Mc.Example.com"), s("b", "mc.example.com")))).getJSONArray("worlds")
+    @Test fun duplicateResolvedAddressesAreDroppedBecauseTheProxyRejectsThem() {
+        val resolved = mapOf("a" to t("Mc.Example.com", true), "b" to t("mc.example.com", true))
+        val w = JSONObject(NnProxy.configJson(listOf(s("a", "x"), s("b", "y")), resolved)).getJSONArray("worlds")
         assertEquals(1, w.length())
     }
 
-    @Test fun noActiveServerGivesAnEmptyConfig() {
-        assertEquals(0, JSONObject(NnProxy.configJson(listOf(s("a", "h", enabled = false)))).getJSONArray("worlds").length())
+    @Test fun noAnsweringServerGivesAnEmptyConfig() {
+        assertEquals(0, JSONObject(NnProxy.configJson(listOf(s("a", "h")), emptyMap())).getJSONArray("worlds").length())
     }
 
     @Test fun logLinesMapToStates() {
@@ -35,13 +54,5 @@ class NnProxyTest {
         assertEquals("a" to NnProxy.State.UNREACHABLE, NnProxy.parseLine("time=x level=WARN msg=\"server info unavailable\" world=a url=u error=e"))
         assertNull(NnProxy.parseLine("$base msg=\"announcing worlds on LAN\" version=v0.2.1"))
         assertNull(NnProxy.parseLine("$base msg=\"client protocol\" world=a protocol=2259"))
-    }
-
-    @Test fun anIpWithHttpsBecomesTheSslipNameForTheCertificate() {
-        assertEquals("203-0-113-7.sslip.io", NnProxy.tlsHost("203.0.113.7", true))
-        assertEquals("203.0.113.7", NnProxy.tlsHost("203.0.113.7", false))
-        assertEquals("mc.example.com", NnProxy.tlsHost("mc.example.com", true))
-        val w = JSONObject(NnProxy.configJson(listOf(s("a", "203.0.113.7", https = true)))).getJSONArray("worlds")
-        assertEquals("203-0-113-7.sslip.io", w.getJSONObject(0).getString("host"))
     }
 }

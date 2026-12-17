@@ -12,14 +12,14 @@ class Config(ctx: Context) {
         val a = JSONArray(p.getString("servers", "[]"))
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
-            ServerEntry(o.getString("id"), o.getString("name"), o.getString("host"), o.getInt("port"), o.getBoolean("enabled"), o.optBoolean("https", false))
+            ServerEntry(o.getString("id"), o.getString("name"), o.getString("host"), o.getInt("port"), o.getBoolean("enabled"))
         }
     } catch (_: Exception) { emptyList() }
 
     fun save(list: List<ServerEntry>) {
         val a = JSONArray()
         list.forEach {
-            a.put(JSONObject().put("id", it.id).put("name", it.name).put("host", it.host).put("port", it.port).put("enabled", it.enabled).put("https", it.https))
+            a.put(JSONObject().put("id", it.id).put("name", it.name).put("host", it.host).put("port", it.port).put("enabled", it.enabled))
         }
         p.edit().putString("servers", a.toString()).apply()
     }

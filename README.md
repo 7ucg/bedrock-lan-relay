@@ -8,9 +8,10 @@ the same Wi-Fi or hotspot. Open source, MIT license. It has two modes:
   [NetherNetProxy](https://github.com/FlowLabsWorks/NetherNetProxy) (MIT, built from source, see `native/`): the console
   joins the LAN entry, gets a *Transfer* packet and then connects to your real server itself, signing in with its own
   account. No game traffic passes through the phone. Requirements: the server speaks NetherNet signaling (Geyser or Bedrock
-  Dedicated Server 26.50+), and since 26.70 consoles need **HTTPS** with a publicly trusted certificate in front of it
-  (enable "Server uses HTTPS" per server and use the host name of the certificate). Tested with a PS5 (1.26.71) and Geyser
-  behind Caddy.
+  Dedicated Server 26.50+), and since 26.70 consoles need **HTTPS** with a publicly trusted certificate for the host name.
+  The app finds out by itself which way works: for a host name it tries HTTPS, then HTTP; for a bare IPv4 address it tries
+  `a-b-c-d.sslip.io` (a name that points to exactly that IP, so a server with such a certificate needs no typing of the
+  name), then plain HTTP. It re-checks every 30 seconds. Tested with a PS5 (1.26.71) and Geyser behind Caddy.
 - **Classic mode (RakNet).** Answers RakNet pings on UDP 19132 and forwards the packets. Only useful for older clients that
   still look for RakNet LAN games; untested on real hardware.
 
@@ -50,7 +51,7 @@ Android forbids apps to list network interfaces). Its licence is in `native/LICE
 ## Limits
 
 - Phone and consoles must share one network; client isolation on the router/hotspot blocks discovery.
-- Console mode needs a NetherNet server with HTTPS (see above) and a 64-bit ARM phone. Two proxies in one network (for
+- Console mode needs a NetherNet server, with HTTPS and a certificate for the host name (see above) and a 64-bit ARM phone. Two proxies in one network (for
   example this app and another NetherNetProxy) show the server twice in the LAN list.
 - Classic mode serves only clients that still use RakNet LAN discovery.
 - A website cannot do this: browsers cannot send UDP or broadcast packets.
