@@ -9,9 +9,15 @@ the same Wi-Fi or hotspot. Open source, MIT license. It has two modes:
   joins the LAN entry, gets a *Transfer* packet and then connects to your real server itself, signing in with its own
   account. No game traffic passes through the phone. Requirements: the server speaks NetherNet signaling (Geyser or Bedrock
   Dedicated Server 26.50+), and since 26.70 consoles need **HTTPS** with a publicly trusted certificate for the host name.
-  The app finds out by itself which way works: for a host name it tries HTTPS, then HTTP; for a bare IPv4 address it tries
-  `a-b-c-d.sslip.io` (a name that points to exactly that IP, so a server with such a certificate needs no typing of the
-  name), then plain HTTP. It re-checks every 30 seconds. Tested with a PS5 (1.26.71) and Geyser behind Caddy.
+  The app finds out by itself which way works: it tries HTTPS, then HTTP, and re-checks every 30 seconds. A server that has
+  no usable HTTPS (plain HTTP, or only an IP address) is joined through a **bridge**: a small service with a valid certificate
+  that gives the server a name and relays only the sign-in messages; the game itself still runs directly. A bridge is preset
+  (free to use, no account; it learns the server address and the time of the request) and can be replaced or switched off in
+  the settings. Server operators who want console players without a bridge need HTTPS with a certificate for their host name.
+  Tested with a PS5 (1.26.71) and Geyser behind Caddy.
+  The app is only needed to **join**: once you are on the server, the game runs directly between console and server, so you stay connected even if the app is
+  stopped or the phone is off. Setup, running your own server for consoles and running your own bridge: [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)
+  ([Deutsch](docs/SELBST-HOSTEN.md)); the bridge source is in [`bridge/`](bridge/).
 - **Classic mode (RakNet).** Answers RakNet pings on UDP 19132 and forwards the packets. Only useful for older clients that
   still look for RakNet LAN games; untested on real hardware.
 
