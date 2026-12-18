@@ -34,10 +34,20 @@ class Config(ctx: Context) {
         get() = p.getBoolean("keepScreenOn", true)
         set(v) = p.edit().putBoolean("keepScreenOn", v).apply()
 
+    /** Server (Host:Port), die schon einmal per HTTPS geantwortet haben: dauerhaft gemerkt, damit nie ein Rueckfall auf HTTP erfolgt. */
+    var httpsSeen: Set<String>
+        get() = p.getStringSet("httpsSeen", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("httpsSeen", v.toSet()).apply()
+
     /** Konsolen-Modus (NetherNetProxy) an. */
     var console: Boolean
         get() = p.getBoolean("console", true)
         set(v) = p.edit().putBoolean("console", v).apply()
+
+    /** Adresse der Bruecke fuer Server ohne direkt nutzbares HTTPS; voreingestellt, leer = aus. */
+    var bridgeUrl: String
+        get() = p.getString("bridgeUrl", NnProxy.DEFAULT_BRIDGE_URL) ?: NnProxy.DEFAULT_BRIDGE_URL
+        set(v) = p.edit().putString("bridgeUrl", v.trim()).apply()
 
     var autostart: Boolean
         get() = p.getBoolean("autostart", true)

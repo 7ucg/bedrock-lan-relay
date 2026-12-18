@@ -46,11 +46,17 @@
     <string name="notif_text">%1$d servers visible · %2$d connected</string>
     <string name="notif_stop">Stop</string>
     <string name="console_title">Console mode (current consoles)</string>
-    <string name="console_text">Consoles on Bedrock 26.60+ only look for LAN games via NetherNet. This mode announces your servers to them, then hands the console over to the real server, where it signs in with its own account. The server must offer NetherNet signaling; the app finds out by itself whether it needs HTTPS (current consoles require it, with a valid certificate for the host name). For a bare IP address it tries IP.sslip.io. No game traffic passes through this phone.</string>
+    <string name="console_text">Consoles on Bedrock 26.60+ only look for LAN games via NetherNet. This mode announces your servers to them, then hands the console over to the real server, where it signs in with its own account. The server must offer NetherNet signaling; the app finds out by itself whether it needs HTTPS (current consoles require it, with a valid certificate for the host name). No game traffic passes through this phone.</string>
     <string name="console_unavailable">Not available on this device (the bundled helper only exists for 64-bit ARM phones). The classic mode above still works for older clients.</string>
     <string name="console_listed">Consoles: shown in the LAN list</string>
     <string name="console_joining">Consoles: a console is connecting</string>
     <string name="console_waiting">Consoles: starting…</string>
     <string name="console_unreachable">Consoles: no NetherNet answer from the server (tried HTTPS and HTTP)</string>
     <string name="console_listed_http">Consoles: shown, but the server only offers HTTP (current consoles need HTTPS)</string>
+    <string name="console_listed_bridge">Consoles: shown in the LAN list, joining via your bridge</string>
+    <string name="bridge_title">Bridge (optional)</string>
+    <string name="bridge_text">Servers with only an IP or plain HTTP cannot be joined by consoles directly. The bridge (preset, free) gives such a server a name with a valid certificate and relays only the small sign-in messages; the game itself still runs directly. The bridge learns the server address and the time of the request, nothing else. Clear the address to switch it off, or enter your own bridge.</string>
+    <string name="bridge_url">Bridge address (https://…)</string>
+    <string name="bridge_url_bad">Needs a complete https:// address, for example https://bridge.example:20400</string>
+    <string name="console_unreachable_ip">Consoles: no NetherNet answer. Other servers usually need their host name (for example play.example.com) instead of the IP, because the HTTPS certificate belongs to the name.</string>
 </resources>

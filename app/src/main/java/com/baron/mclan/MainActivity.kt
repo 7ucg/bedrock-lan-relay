@@ -109,6 +109,8 @@ private fun App(cfg: Config) {
     val nnAvailable = remember { NnProxy.available(ctx) }
     var nnStates by remember { mutableStateOf(emptyMap<String, NnProxy.State>()) }
     var nnHttps by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    var nnBridged by remember { mutableStateOf(emptySet<String>()) }
+    var bridgeUrl by remember { mutableStateOf(cfg.bridgeUrl) }
     var dialog by remember { mutableStateOf<ServerEntry?>(null) }
     var adding by remember { mutableStateOf(false) }
 
@@ -119,6 +121,7 @@ private fun App(cfg: Config) {
                 running = r?.running == true
                 status = r?.status().orEmpty()
                 nnHttps = RelayService.nn?.let { n -> servers.mapNotNull { e -> n.target(e.id)?.let { e.id to it.https } }.toMap() }.orEmpty()
+                nnBridged = RelayService.nn?.let { n -> servers.filter { n.bridged(it.id) }.map { it.id }.toSet() }.orEmpty()
                 nnStates = RelayService.nn?.let { n -> servers.mapNotNull { e -> n.state(e.id)?.let { e.id to it } }.toMap() }.orEmpty()
                 ip = lanIp()
                 batteryOk = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
@@ -172,13 +175,19 @@ private fun App(cfg: Config) {
             items(servers, key = { it.id }) { s ->
                 ServerCard(
                     s, running, status.firstOrNull { it.id == s.id }, if (console && nnAvailable) nnStates[s.id] else null,
-                    if (console && nnAvailable) nnHttps[s.id] else null, console && nnAvailable,
+                    if (console && nnAvailable) nnHttps[s.id] else null, console && nnAvailable, s.id in nnBridged,
                     onClick = { dialog = s },
                     onToggle = { on -> servers[servers.indexOf(s)] = s.copy(enabled = on); persist() },
                 )
             }
             item {
                 ConsoleMode(nnAvailable, console) { console = it; RelayService.setConsole(ctx, it) }
+            }
+            if (console && nnAvailable) item {
+                BridgeSettings(bridgeUrl) { u ->
+                    bridgeUrl = u; cfg.bridgeUrl = u
+                    RelayService.nn?.update(servers.toList())
+                }
             }
             item {
                 Reliability(
@@ -285,7 +294,7 @@ private fun Empty() {
 
 @Composable
 private fun ServerCard(
-    s: ServerEntry, running: Boolean, st: LanRelay.RouteStatus?, nn: NnProxy.State?, nnHttps: Boolean?, consoleOn: Boolean,
+    s: ServerEntry, running: Boolean, st: LanRelay.RouteStatus?, nn: NnProxy.State?, nnHttps: Boolean?, consoleOn: Boolean, bridged: Boolean,
     onClick: () -> Unit, onToggle: (Boolean) -> Unit,
 ) {
     val text = when {
@@ -319,9 +328,9 @@ private fun ServerCard(
                     Text(
                         stringResource(
                             when (nn) {
-                                NnProxy.State.ANNOUNCED -> if (nnHttps == false) R.string.console_listed_http else R.string.console_listed
+                                NnProxy.State.ANNOUNCED -> if (bridged) R.string.console_listed_bridge else if (nnHttps == false) R.string.console_listed_http else R.string.console_listed
                                 NnProxy.State.JOINED -> R.string.console_joining
-                                NnProxy.State.UNREACHABLE -> R.string.console_unreachable
+                                NnProxy.State.UNREACHABLE -> if (NnProxy.isIpv4(s.host)) R.string.console_unreachable_ip else R.string.console_unreachable
                                 null -> R.string.console_waiting
                             },
                         ),
@@ -350,6 +359,31 @@ private fun ConsoleMode(available: Boolean, on: Boolean, onChange: (Boolean) -> 
                 stringResource(if (available) R.string.console_text else R.string.console_unavailable),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun BridgeSettings(url: String, onChange: (String) -> Unit) {
+    var u by remember { mutableStateOf(url) }
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.bridge_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.bridge_text), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                u, { u = it.trim() }, label = { Text(stringResource(R.string.bridge_url)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
+            )
+            val urlBad = u.isNotEmpty() && !NnProxy.validBridgeUrl(u)
+            if (urlBad) Text(stringResource(R.string.bridge_url_bad), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            // Erst mit "Speichern": halb getippte Adressen bekommen nie eine Anfrage.
+            TextButton(onClick = { onChange(u) }, enabled = !urlBad && u != url) { Text(stringResource(R.string.save)) }
         }
     }
 }

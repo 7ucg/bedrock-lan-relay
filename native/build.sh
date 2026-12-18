@@ -11,7 +11,7 @@ git clone -q "$REPO" "$TMP/src"
 git -C "$TMP/src" checkout -q "$COMMIT"
 [ "$(git -C "$TMP/src" rev-parse HEAD)" = "$COMMIT" ] || { echo "Commit stimmt nicht mit dem Pin ueberein" >&2; exit 1; }
 cp "$HERE/dns_override.go" "$TMP/src/cmd/nethernet-proxy/"
-git -C "$TMP/src" apply "$HERE/local-ips.patch"
+git -C "$TMP/src" apply "$HERE/local-ips.patch" "$HERE/bridge-transfer.patch"
 mkdir -p "$OUT"
 ( cd "$TMP/src" && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$OUT/libnnproxy.so" ./cmd/nethernet-proxy )
 ls -l "$OUT/libnnproxy.so"

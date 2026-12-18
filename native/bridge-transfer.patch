@@ -1,0 +1,112 @@
+diff --git a/cmd/nethernet-proxy/config.go b/cmd/nethernet-proxy/config.go
+index c5ec2d8..7704d5c 100644
+--- a/cmd/nethernet-proxy/config.go
++++ b/cmd/nethernet-proxy/config.go
+@@ -1,6 +1,7 @@
+ package main
+ 
+ import (
++	"cmp"
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
+@@ -28,6 +29,32 @@ type WorldConfig struct {
+ 	// HTTPS asks for the server info over TLS. Minecraft 26.70 consoles only connect to servers
+ 	// that offer it (Bedrock speaks plain HTTP, so a TLS proxy has to sit in front of it).
+ 	HTTPS bool `json:"https,omitempty"`
++	// TransferHost/TransferPort send the console somewhere else than the server the info comes from
++	// (a bridge with a valid certificate in front of servers that only offer an IP or plain HTTP).
++	TransferHost string `json:"transfer_host,omitempty"`
++	TransferPort uint16 `json:"transfer_port,omitempty"`
++	// DisplayName is put in front of the server's own name in the LAN list ("<DisplayName> · <server name>"), so the entry can be
++	// found even when a big network rotates its name every few seconds.
++	DisplayName string `json:"display_name,omitempty"`
++}
++
++// cardName is the name shown in the LAN list.
++func (w WorldConfig) cardName(serverName string) string {
++	if w.DisplayName == "" || strings.EqualFold(w.DisplayName, serverName) {
++		return cmp.Or(serverName, w.DisplayName)
++	}
++	if serverName == "" {
++		return w.DisplayName
++	}
++	return w.DisplayName + " \u00b7 " + serverName
++}
++
++// transferTarget is where the console is sent after joining.
++func (w WorldConfig) transferTarget() (string, uint16) {
++	if w.TransferHost != "" && w.TransferPort != 0 {
++		return w.TransferHost, w.TransferPort
++	}
++	return w.Host, w.Port
+ }
+ 
+ // serverInfo is the answer of GET /v1/join on a NetherNet Bedrock server.
+diff --git a/cmd/nethernet-proxy/main.go b/cmd/nethernet-proxy/main.go
+index 0633e0c..fc725ca 100644
+--- a/cmd/nethernet-proxy/main.go
++++ b/cmd/nethernet-proxy/main.go
+@@ -257,7 +257,7 @@ func (w *world) refresh() {
+ 		return
+ 	}
+ 	card := serverCard{
+-		Name: info.Name, Version: info.Version, Level: info.Level, Nonce: w.nonce,
++		Name: w.cfg.cardName(info.Name), Version: info.Version, Level: info.Level, Nonce: w.nonce,
+ 		Protocol: info.Protocol, Players: info.Players, Max: info.MaxPlayers, GameType: info.GameType,
+ 	}.marshal()
+ 	w.mu.Lock()
+@@ -341,9 +341,10 @@ func (w *world) onSignal(peer uint64, s signal) {
+ }
+ 
+ func (w *world) transfer(conn *nnConn) {
+-	target := fmt.Sprintf("%s:%d", w.cfg.Host, w.cfg.Port)
++	host, port := w.cfg.transferTarget()
++	target := fmt.Sprintf("%s:%d", host, port)
+ 	w.log.Info("console joined, transferring", "remote", conn.RemoteAddr(), "target", target)
+-	if err := serveTransfer(conn, w.cfg.Host, w.cfg.Port, w.log, dumpPackets); err != nil {
++	if err := serveTransfer(conn, host, port, w.log, dumpPackets); err != nil {
+ 		w.log.Warn("session ended", "error", err)
+ 		return
+ 	}
+diff --git a/cmd/nethernet-proxy/transfer_target_test.go b/cmd/nethernet-proxy/transfer_target_test.go
+new file mode 100644
+index 0000000..1331c36
+--- /dev/null
++++ b/cmd/nethernet-proxy/transfer_target_test.go
+@@ -0,0 +1,35 @@
++package main
++
++import (
++	"encoding/json"
++	"testing"
++)
++
++func TestTransferTarget(t *testing.T) {
++	var c Config
++	raw := `{"host":"real.example","worlds":[{"port":19132},{"port":19132,"host":"2.example","transfer_host":"bridge.example","transfer_port":20101},{"port":1,"host":"3.example","transfer_host":"b.example"}]}`
++	if err := json.Unmarshal([]byte(raw), &c); err != nil || c.normalize() != nil {
++		t.Fatal(err)
++	}
++	for i, want := range []struct {
++		h string
++		p uint16
++	}{{"real.example", 19132}, {"bridge.example", 20101}, {"3.example", 1}} {
++		if h, p := c.Worlds[i].transferTarget(); h != want.h || p != want.p {
++			t.Errorf("world %d: %s:%d, want %s:%d", i, h, p, want.h, want.p)
++		}
++	}
++}
++
++func TestCardNameCombinesAppNameAndServerName(t *testing.T) {
++	for _, c := range []struct{ display, server, want string }{
++		{"Mein Server", "Rotierend", "Mein Server \u00b7 Rotierend"},
++		{"Mein Server", "", "Mein Server"},
++		{"", "Rotierend", "Rotierend"},
++		{"Baron Crossplay", "baron crossplay", "baron crossplay"},
++	} {
++		if got := (WorldConfig{DisplayName: c.display}).cardName(c.server); got != c.want {
++			t.Errorf("display=%q server=%q: got %q, want %q", c.display, c.server, got, c.want)
++		}
++	}
++}

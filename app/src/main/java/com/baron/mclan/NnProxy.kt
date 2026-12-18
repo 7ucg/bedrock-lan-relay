@@ -17,11 +17,12 @@ import kotlin.concurrent.thread
  * Transfer-Paket direkt zum Server, wo sie sich mit der eigenen Identitaet anmeldet. Der Spielverkehr laeuft nicht ueber das Handy.
  *
  * Ob ein Server HTTPS oder HTTP spricht, erkennt die App selbst (siehe [candidates]) und prueft das alle 30 Sekunden neu.
+ * Hat ein Server kein direkt nutzbares HTTPS (nur HTTP oder reine IP), fragt die App bei der Bruecke einen Namen mit gueltigem Zertifikat an.
  */
 class NnProxy(private val ctx: Context) {
     enum class State { ANNOUNCED, UNREACHABLE, JOINED }
 
-    /** Ein erreichbarer Weg zum Server: Host (bei IPs ggf. der sslip.io-Name) und ob per HTTPS. */
+    /** Ein erreichbarer Weg zum Server: Host und ob per HTTPS. */
     data class Target(val host: String, val https: Boolean)
 
     @Volatile private var running = false
@@ -29,9 +30,13 @@ class NnProxy(private val ctx: Context) {
     @Volatile private var servers: List<ServerEntry> = emptyList()
     @Volatile private var json = EMPTY
     private val resolved = ConcurrentHashMap<String, Target>()
-    /** Server (Host:Port), die schon einmal per HTTPS geantwortet haben: von da an kein Rueckfall auf HTTP mehr (Schutz vor Downgrade). */
-    private val httpsSeen = ConcurrentHashMap.newKeySet<String>()
+    /** Server (Host:Port), die schon einmal per HTTPS geantwortet haben: von da an kein Rueckfall auf HTTP mehr (Schutz vor Downgrade), dauerhaft in [Config] gemerkt. */
+    private val httpsSeen = ConcurrentHashMap.newKeySet<String>().also { it.addAll(Config(ctx).httpsSeen) }
     private val states = ConcurrentHashMap<String, State>()
+    /** Bruecke (Host, Port) je Server-ID, solange der Server sie braucht und der Verwalter sie geliefert hat. */
+    private val bridges = ConcurrentHashMap<String, Pair<String, Int>>()
+    /** Antwort der Bruecke samt Abrufzeit: alle 12 Stunden neu anfragen (haelt den Eintrag dort aktiv, sonst raeumt die Bruecke nach 30 Tagen auf). */
+    private val bridgeCache = ConcurrentHashMap<String, Pair<Pair<String, Int>, Long>>()
     private val lock = Object()
 
     /** Zustand eines Servers; Eintraege mit demselben erkannten Ziel teilen sich eine Welt im Proxy und damit den Zustand. */
@@ -42,6 +47,9 @@ class NnProxy(private val ctx: Context) {
 
     /** Welcher Weg wurde erkannt (null, solange der Server nicht antwortet). */
     fun target(id: String): Target? = resolved[id]
+
+    /** Geht die Konsole ueber eine Bruecke? */
+    fun bridged(id: String): Boolean = bridges.containsKey(id)
 
     /** Laeuft der Prozess (oder gibt es nichts zu tun)? */
     fun healthy() = running && (json == EMPTY || process?.isAlive == true)
@@ -74,16 +82,30 @@ class NnProxy(private val ctx: Context) {
             for (s in list) {
                 val key = "${s.host.lowercase()}:${s.port}"
                 val t = choose(allowed(candidates(s.host), key in httpsSeen)) { probe(it, s.port) }
-                if (t?.https == true) httpsSeen.add(key)
+                if (t?.https == true && httpsSeen.add(key)) Config(ctx).httpsSeen = httpsSeen.toSet()
                 if (t != null) resolved[s.id] = t else { resolved.remove(s.id); states[s.id] = State.UNREACHABLE }
+                val cfg = Config(ctx)
+                val b = if (t != null && needsBridge(t)) bridgeFor(cfg.bridgeUrl, s, t) else null
+                if (b != null) bridges[s.id] = b else bridges.remove(s.id)
             }
-            val next = configJson(list, resolved)
+            bridges.keys.retainAll(list.map { it.id }.toSet())
+            val next = configJson(list, resolved, bridges)
             if (next != json) {
                 json = next
                 process?.destroy() // der Supervisor startet mit der neuen Konfiguration
             }
             synchronized(lock) { if (running) lock.wait(30_000) }
         }
+    }
+
+    /** Fragt (und merkt sich) die Bruecke fuer einen Server; ohne Einstellung oder bei Fehler null (dann geht die Konsole direkt). */
+    private fun bridgeFor(url: String, s: ServerEntry, t: Target): Pair<String, Int>? {
+        if (!validBridgeUrl(url)) return null
+        val key = "$url|${t.https}|${s.host.lowercase()}|${s.port}"
+        val cached = bridgeCache[key]
+        if (cached != null && System.currentTimeMillis() - cached.second < BRIDGE_TTL_MS) return cached.first
+        // Bei einem Fehler bleibt der alte Name in Gebrauch, bis die Bruecke wieder antwortet
+        return requestBridge(url, bridgeBody(s.host, t, s.port))?.also { bridgeCache[key] = it to System.currentTimeMillis() } ?: cached?.first
     }
 
     private fun supervise() {
@@ -120,6 +142,8 @@ class NnProxy(private val ctx: Context) {
         private const val EMPTY = """{"worlds":[]}"""
         private val ipv4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
 
+        fun isIpv4(host: String) = ipv4.matches(host)
+
         /** Private IPv4-Adressen der WLAN-/Hotspot-Schnittstellen. Android verbietet Apps das Auflisten per Netlink, daher reichen wir sie dem Proxy weiter. */
         fun localIps(): List<String> = try {
             java.net.NetworkInterface.getNetworkInterfaces().toList()
@@ -134,12 +158,13 @@ class NnProxy(private val ctx: Context) {
         fun available(ctx: Context) = libFile(ctx).canExecute()
 
         /**
-         * Reihenfolge, in der Wege zum Server probiert werden. HTTPS zuerst (aktuelle Konsolen verlangen es). Eine reine IPv4-Adresse
-         * hat kein Zertifikat, deshalb wird zuerst "a-b-c-d.sslip.io" (zeigt auf genau diese IP) versucht, dann HTTP ueber die IP.
+         * Wege zum Server, in dieser Reihenfolge probiert. Bei einem Hostnamen: HTTPS (aktuelle Konsolen verlangen es), dann HTTP.
+         * Bei einer reinen IP nur HTTP: Die Konsole verbindet sich nur mit einem Namen, dessen Zertifikat passt, HTTPS per IP geht also
+         * nicht (Fehler 115). Ein Server mit HTTP wird ueber die Bruecke erreicht (siehe [needsBridge]); antwortet er nur per HTTPS,
+         * braucht er den Hostnamen (Hinweis auf der Karte).
          */
         fun candidates(host: String): List<Target> =
-            if (ipv4.matches(host)) listOf(Target(host.replace('.', '-') + ".sslip.io", true), Target(host, false))
-            else listOf(Target(host, true), Target(host, false))
+            if (ipv4.matches(host)) listOf(Target(host, false)) else listOf(Target(host, true), Target(host, false))
 
         /** Hat der Server schon einmal HTTPS gesprochen, bleibt nur HTTPS erlaubt (kein stiller Rueckfall auf HTTP). */
         fun allowed(list: List<Target>, httpsSeen: Boolean) = if (httpsSeen) list.filter { it.https } else list
@@ -154,14 +179,57 @@ class NnProxy(private val ctx: Context) {
             try { c.responseCode == 200 && c.inputStream.bufferedReader().readText().contains("\"protocol\"") } finally { c.disconnect() }
         } catch (_: Exception) { false }
 
-        /** Konfiguration fuer den Proxy: ein "world" pro erreichbarem Server, Name = Server-ID (fuer die Zuordnung der Logzeilen). */
-        fun configJson(servers: List<ServerEntry>, resolved: Map<String, Target>): String {
+        /** Anfragen gehen nur an eine vollstaendige https-Adresse mit Hostnamen (kein Klartext, keine halb getippte Adresse). */
+        fun validBridgeUrl(url: String): Boolean = try {
+            val u = java.net.URI(url.trim())
+            u.scheme == "https" && !u.host.isNullOrEmpty() && '.' in u.host && u.userInfo == null && (u.path.isNullOrEmpty() || u.path == "/")
+        } catch (_: Exception) { false }
+
+        /** Konsolen verlangen HTTPS mit gueltigem Zertifikat fuer den Hostnamen: bei HTTP oder einer reinen IP braucht es eine Bruecke. */
+        fun needsBridge(t: Target) = !t.https || isIpv4(t.host)
+
+        /** Anfrage an den Bruecken-Verwalter (siehe docs/BRUECKE-PLAN.md im Server-Repo): Ziel, Schema und Signaling-Port. */
+        fun bridgeBody(host: String, t: Target, port: Int): String {
+            val o = JSONObject().put("scheme", if (t.https) "https" else "http").put("port", port).put("signalingPort", port)
+            if (isIpv4(host)) o.put("ip", host) else o.put("host", host.lowercase())
+            return o.toString()
+        }
+
+        /** Antwort des Verwalters: {"host": "...", "port": 20101} oder null bei etwas anderem. */
+        fun parseBridge(text: String): Pair<String, Int>? = try {
+            val o = JSONObject(text)
+            val h = o.getString("host"); val p = o.getInt("port")
+            if (h.isNotBlank() && p in 1..65535) h to p else null
+        } catch (_: Exception) { null }
+
+        /** Adresse der voreingestellten Bruecke (leer lassen in den Einstellungen schaltet sie aus). */
+        const val DEFAULT_BRIDGE_URL = "https://bridge.sylvel.com"
+        private const val BRIDGE_TTL_MS = 12 * 60 * 60 * 1000L
+
+        private fun requestBridge(url: String, body: String): Pair<String, Int>? = try {
+            val c = URL(url.trimEnd('/') + "/bridge").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 6_000; c.readTimeout = 8_000; c.instanceFollowRedirects = false
+            c.setRequestProperty("Content-Type", "application/json")
+            try {
+                c.outputStream.use { it.write(body.toByteArray()) }
+                if (c.responseCode == 200) parseBridge(c.inputStream.bufferedReader().readText()) else null
+            } finally { c.disconnect() }
+        } catch (_: Exception) { null }
+
+        /**
+         * Konfiguration fuer den Proxy: ein "world" pro erreichbarem Server, Name = Server-ID (fuer die Zuordnung der Logzeilen).
+         * Mit Bruecke kommt die Server-Info weiter vom echten Server, die Konsole geht aber zur Bruecke (transfer_host/transfer_port).
+         */
+        fun configJson(servers: List<ServerEntry>, resolved: Map<String, Target>, bridges: Map<String, Pair<String, Int>> = emptyMap()): String {
             val worlds = JSONArray()
             servers.filter { it.enabled }
                 .mapNotNull { s -> resolved[s.id]?.let { s to it } }
                 .distinctBy { (s, t) -> t.host.lowercase() to s.port }
                 .forEach { (s, t) ->
-                    worlds.put(JSONObject().put("name", s.id).put("host", t.host).put("port", s.port).put("https", t.https))
+                    val w = JSONObject().put("name", s.id).put("host", t.host).put("port", s.port).put("https", t.https)
+                    if (s.name.isNotBlank()) w.put("display_name", s.name) // die LAN-Liste zeigt den eigenen Namen, nicht den wechselnden des Servers
+                    bridges[s.id]?.let { (h, p) -> w.put("transfer_host", h).put("transfer_port", p) }
+                    worlds.put(w)
                 }
             return if (worlds.length() == 0) EMPTY else JSONObject().put("worlds", worlds).toString()
         }
