@@ -294,7 +294,11 @@ func (m *Manager) routeJSON(e *Entry) map[string]any {
 		"handler":   "reverse_proxy",
 		"upstreams": []any{map[string]any{"dial": e.Dial}},
 		"headers": map[string]any{
-			"request": map[string]any{"set": map[string]any{"Host": []string{net.JoinHostPort(cmp.Or(e.Name, ip), port)}}},
+			// Cookies und Anmeldedaten gehoeren dem Besucher der Domain, nicht dem fremden Server
+			"request": map[string]any{
+				"set":    map[string]any{"Host": []string{net.JoinHostPort(cmp.Or(e.Name, ip), port)}},
+				"delete": []string{"Cookie", "Authorization", "Proxy-Authorization"},
+			},
 			// Die Antworten fremder Server duerfen unter der Bruecken-Domain nichts ausrichten: keine Cookies, nichts ausfuehrbar
 			"response": map[string]any{
 				"delete": []string{"Set-Cookie"},

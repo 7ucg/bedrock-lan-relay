@@ -158,6 +158,9 @@ func TestCreateIdempotentAndLimits(t *testing.T) {
 	if strings.Count(raw, "transport") != 1 { // nur das https-Ziel hat einen TLS-Transport
 		t.Errorf("http-Ziel darf keinen TLS-Transport haben: %s", raw)
 	}
+	if !strings.Contains(raw, `"delete":["Cookie","Authorization","Proxy-Authorization"]`) {
+		t.Errorf("Anfrage-Header (Cookie, Authorization) werden nicht entfernt: %s", raw)
+	}
 	for _, want := range []string{`"delete":["Set-Cookie"]`, `"Content-Security-Policy":["default-src 'none'; sandbox"]`, `"X-Content-Type-Options":["nosniff"]`} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("Antwort-Header fehlt %s", want)

@@ -85,6 +85,7 @@ A server with only HTTP signaling can be reached through the bridge without any 
 - Port 8443 is open in the firewall for Cloudflare addresses only; the API site answers 403 without Cloudflare.
 - Your own server behind a tunnel can be exposed with `-map <public-ip>:19132=<internal-address>:19132` (HTTP only, that port only).
 - The server's own addresses (network interfaces) are refused as targets. If the public IP is **not** on an interface (NAT on some clouds such as AWS or Oracle), pass it: `sudo DOMAIN=… DENY=<public-ip> ./install.sh`.
+- Cookies and credentials of the request are not passed to the target. **Recommendation:** run the bridge on a **dedicated domain** on which no other site sets cookies (not under your website's domain), otherwise it shares cookie scope and trust with foreign servers.
 - **There is no block list.** If you run the bridge publicly, take abuse reports seriously and remove the service or single targets if needed
   (delete the entry from `/var/lib/bridge-manager/state.json`, restart the service).
 

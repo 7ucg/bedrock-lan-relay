@@ -86,6 +86,7 @@ Hinweis: Ein Server nur mit HTTP-Signaling lässt sich über die Brücke erreich
 - Port 8443 ist per Firewall nur für Cloudflare-Adressen offen; die API-Seite antwortet ohne Cloudflare mit 403.
 - Eigene Server hinter einem Tunnel lassen sich mit `-map <öffentliche-ip>:19132=<interne-adresse>:19132` freigeben (nur HTTP, nur dieser Port).
 - Die eigenen Adressen des Servers (Netzwerkschnittstellen) sind als Ziel gesperrt. Hängt die öffentliche IP **nicht** an einer Schnittstelle (NAT bei manchen Clouds wie AWS oder Oracle), gib sie an: `sudo DOMAIN=… DENY=<öffentliche-ip> ./install.sh`.
+- Cookies und Anmeldedaten der Anfrage werden nicht an das Ziel weitergegeben. **Empfehlung:** Betreibe die Brücke auf einer **eigenen Domain**, auf der keine andere Seite Cookies setzt (nicht unter der Domain deiner Website), sonst teilt sie sich Cookie-Bereich und Vertrauen mit fremden Servern.
 - **Es gibt keine Sperrliste.** Wer die Brücke öffentlich betreibt, sollte Missbrauchsmeldungen ernst nehmen und im Zweifel den Dienst oder einzelne Ziele
   (Eintrag aus `/var/lib/bridge-manager/state.json` löschen, Dienst neu starten) entfernen.
 
